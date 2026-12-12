@@ -19,6 +19,13 @@
 | _YYYY-MM-DD HH:MM_ | Onda 2 · `T-07` | Dev Frontend | Diff revisto; Onda 2 Frontend **100% concluída** | `lint+test+build <500KB` | `feat/T-07` |
 | _YYYY-MM-DD HH:MM_ | Fecho · `T-08` | Dev Docs | `README.md` validado (Quickstart Win/Linux, `.env.example`, zero segredos) | — | `feat/T-08` |
 
+### Portão 2A — QA Backend (RED) · `feat/tests-backend-red`
+- **Ficheiros:** `backend/tests/conftest.py` (app nova por teste via `create_app()` → rate limiter limpo; modo offline: chaves LLM removidas, `OFFLINE_MODE=true`, sockets externos bloqueados; IP de cliente por `TestClient(client=...)`), `test_contracts_and_security.py` (AC-B01, AC-B03, AC-B04, AC-B08, AC-B09), `test_deterministic_engine.py` (AC-B02, AC-B05, AC-B10), `test_cognitive_and_concurrency.py` (AC-B06, AC-B07).
+- **Isolamento:** escritos só a partir de `CONSTITUTION.md` + `SPEC.md` Parte I; `backend/src/`, `backend/data/*.json` e `frontend/` não foram lidos nem alterados.
+- **Resultado RED:** `pytest` → **117 testes: 60 falham, 57 passam**. As 60 falhas são `404` em `/advisory`, `/audio-summary`, `/map-overview` e `/optimal-planting` (T-03). Os 57 que passam cobrem o que T-01/T-02 já implementaram fora da ordem SDD (health, 422 RFC 9457, paginação, sazonalidade, 413, correlation-id, máscara de logs).
+- **Nota de captura de logs:** `captured_logs` ignora os loggers do lado cliente (`httpx`/`httpcore`), que registam o URL enviado pelo próprio teste; só os logs do servidor são auditados para IPs/segredos.
+- **Contratos impostos ao Dev (T-03):** limite IA = 20 pedidos/60s por IP (21.º → `429` + `Retry-After` + `X-RateLimit-Limit: 20`, outro IP livre); `OFFLINE_MODE=true` força `fonte_sintese="local"` mesmo com chave; `cache_key` = `huambo|caala|milho|2026-11-15|pt`; `optimal-planting` com `ciclo_anual_52s` (52), `ciclo_mensal_12m` (12), `risco_falsa_partida` Huíla `38` / `9 de 24` / IC90 `21–57`; `map-overview` expõe `status` por província e por município.
+
 ### Portão 2B — QA Frontend (RED) · `feat/tests-frontend-red`
 - **Ficheiros:** `frontend/tests/setup.js` (jest-dom, mock API RFC 9457 com registo de pedidos, Web Speech, clipboard, print, polyfills jsdom), `frontend/tests/helpers.js` (contrato de entrada `src/App.jsx` + labels acessíveis), `test_api_and_satellite.test.js` (AC-F03, AC-F08), `test_home_and_navigation.test.jsx` (AC-F01, AC-F02, AC-F09), `test_consultation_and_cycle.test.jsx` (AC-F04, AC-F05, AC-F06, AC-F07, AC-F10).
 - **Isolamento:** `frontend/src/`, `frontend/src/data/geo/*.json` e `backend/` não foram lidos nem alterados. Fontes: apenas `CONSTITUTION.md` + `SPEC.md`.
