@@ -5,9 +5,13 @@ import Header from './components/layout/Header.jsx';
 import Footer from './components/layout/Footer.jsx';
 import HomePage from './pages/HomePage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
+import MapExplorerPage from './pages/MapExplorerPage.jsx';
+import CycleExplorerPage from './pages/CycleExplorerPage.jsx';
 
 const ROUTES = {
   '/': HomePage,
+  '/mapa': MapExplorerPage,
+  '/ciclo': CycleExplorerPage,
 };
 
 function normalizePath(pathname) {
@@ -62,10 +66,14 @@ function Shell() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <a href="#conteudo" className="ak-skip-link" onClick={(e) => {
-        e.preventDefault();
-        document.getElementById('conteudo')?.focus();
-      }}>
+      <a
+        href="#conteudo"
+        className="ak-skip-link"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById('conteudo')?.focus();
+        }}
+      >
         {t('nav.skip')}
       </a>
       <Header path={path} />
