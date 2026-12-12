@@ -33,5 +33,9 @@
 - **Contratos impostos ao Dev (T-04..T-07):** `export default App` auto-suficiente (router + providers); exports `decodeSmapRgb` + `SMAP_COLORMAP` (`{value, unit:'m³/m³', classKey}` / `null` se alpha 0); `vitest` com `environment: 'jsdom'` e `setupFiles: ['./tests/setup.js']`; devDeps `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/jest-dom`, `@testing-library/user-event`, `@vitejs/plugin-react`.
 - **Pendente (fora do âmbito jsdom):** orçamento `< 500 KB` gzip, contraste WCAG e overflow a `375px` verificam-se no `T-07` (build + browser).
 
+### Onda 2 · `T-04` — Dev Frontend · `feat/T-04`
+- **Entregue:** `package.json` (React 19, Vite 8, Tailwind v4, ESLint 10, Vitest), `vite.config.js` (jsdom + `tests/setup.js`), `eslint.config.js` (bloqueia `dangerouslySetInnerHTML`/`innerHTML`), `index.html` (favicon + OG/Twitter), `public/favicon.svg`, tokens Dark Technology + `@media print`, `env.js`, `catalogFallback.js` (3/33/5 + baseline Nov), i18n PT/EN, `ExplorerSelectionContext`, `api.js` (`X-Correlation-ID`, timeout 15s, cache catálogos 60s, `ApiProblemError` 422/429 `Retry-After`/rede), decoder SMAP L4 (7 stops → `m³/m³`, `null` sem dado), formatadores `N/100` + texto seguro, relatório copiar/imprimir.
+- **Não verificado nesta tarefa:** testes, lint e build não foram corridos (instrução do engenheiro: Dev não corre testes); `vite build` depende de `src/main.jsx` (T-05).
+
 ## Correções Cirúrgicas
 - *(Registar sempre que usar `[CORREÇÃO T-XX | Ref: AC-YY]`.)*

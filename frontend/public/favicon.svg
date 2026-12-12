@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AgroKairos">
+  <defs>
+    <linearGradient id="drop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#20CFFF"/>
+      <stop offset="1" stop-color="#00A6D6"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#080F1E"/>
+  <path d="M32 8C32 8 15 28 15 40a17 17 0 0 0 34 0C49 28 32 8 32 8Z" fill="url(#drop)"/>
+  <path d="M32 50V33M32 41c-5-1-8-4-9-9 5 0 8 3 9 9Zm0-3c4-1 7-4 8-8-4 0-7 3-8 8Z" fill="none" stroke="#080F1E" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
