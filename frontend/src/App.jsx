@@ -7,11 +7,13 @@ import HomePage from './pages/HomePage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 import MapExplorerPage from './pages/MapExplorerPage.jsx';
 import CycleExplorerPage from './pages/CycleExplorerPage.jsx';
+import ConsultationPage from './pages/ConsultationPage.jsx';
 
 const ROUTES = {
   '/': HomePage,
   '/mapa': MapExplorerPage,
   '/ciclo': CycleExplorerPage,
+  '/consulta': ConsultationPage,
 };
 
 function normalizePath(pathname) {

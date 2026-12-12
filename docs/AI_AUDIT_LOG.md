@@ -45,5 +45,9 @@
 - **Entregue:** `AngolaMapSvg` (SVG nativo; GeoJSON importado em runtime, sem leitura pela IA; 3 províncias + 33 municípios coloridos por estado; navegação por teclado), `SatelliteInspectorModal` (alternância Imagem real Sentinel-2/Esri ↔ SMAP L4 em `<canvas>` com leitura em `m³/m³` ao cursor/toque + legenda Muito Seco→Muito Húmido), `AgroCycleRing` (52 semanas `data-semana` + 12 meses + janela), `MapExplorerPage` (botão único de satélite), `CycleExplorerPage` (janela, risco de falsa partida `probabilidade_pct`/IC90/`frequencia_historica`, AbortController), rotas `/mapa` e `/ciclo`.
 - **Verificação (sem testes):** `eslint src --max-warnings=0` OK; `vite build` OK — JS 196.35 KB gzip (GeoJSON incluído) + CSS 5.93 KB gzip, `< 500 KB`.
 
+### Onda 2 · `T-07` — Dev Frontend · `feat/T-07`
+- **Entregue:** `VerdictCard` (estado semântico, `N/100` + `role=meter`, métricas, recomendação/justificações só como texto) + `FallbackNotice` (`role=status`, `aria-live`; mostra-se se `is_fallback_weather` ou `fonte_sintese="local"`), `AudioSummaryButton` (`/audio-summary` + Web Speech `pt-PT`/`en-US` + Parar + transcrição limpa + aviso sem voz), `ReportActions` (copiar/imprimir/partilhar com confirmação na página), `ConsultationPage` (validação `aria-invalid`, `/evaluate` + `/advisory` em paralelo, `ProblemAlert` 422/429/rede com Tentar novamente), rota `/consulta`. `eslint.config.js`: `ignoreRestSiblings`.
+- **Verificação (sem testes, por instrução do engenheiro):** `npm run lint` OK; `npm run build` OK — JS **199.69 KB gzip** + CSS 6.19 KB gzip (`< 500 KB`). `npm test`, `pytest` e verificação no browser **não corridos**.
+
 ## Correções Cirúrgicas
 - *(Registar sempre que usar `[CORREÇÃO T-XX | Ref: AC-YY]`.)*
