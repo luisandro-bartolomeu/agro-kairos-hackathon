@@ -37,5 +37,9 @@
 - **Entregue:** `package.json` (React 19, Vite 8, Tailwind v4, ESLint 10, Vitest), `vite.config.js` (jsdom + `tests/setup.js`), `eslint.config.js` (bloqueia `dangerouslySetInnerHTML`/`innerHTML`), `index.html` (favicon + OG/Twitter), `public/favicon.svg`, tokens Dark Technology + `@media print`, `env.js`, `catalogFallback.js` (3/33/5 + baseline Nov), i18n PT/EN, `ExplorerSelectionContext`, `api.js` (`X-Correlation-ID`, timeout 15s, cache catálogos 60s, `ApiProblemError` 422/429 `Retry-After`/rede), decoder SMAP L4 (7 stops → `m³/m³`, `null` sem dado), formatadores `N/100` + texto seguro, relatório copiar/imprimir.
 - **Não verificado nesta tarefa:** testes, lint e build não foram corridos (instrução do engenheiro: Dev não corre testes); `vite build` depende de `src/main.jsx` (T-05).
 
+### Onda 2 · `T-05` — Dev Frontend · `feat/T-05`
+- **Entregue:** `main.jsx`, `App.jsx` (router History API + intercepção de links internos + providers), `Header` (Mapa/Ciclo/Consulta, PT/EN, menu mobile `aria-expanded`, sem botão de consulta duplicado), `Footer`, `HeroLiveRadar` (219.5/152.9/137.6 mm, IC90, épocas), `HeroVideoModal` (`<dialog>` + Escape + devolve foco), `HomePage`, `NotFoundPage`.
+- **Verificação (sem testes):** `eslint src --max-warnings=0` OK; `vite build` OK — JS 80.30 KB gzip + CSS 5.40 KB gzip.
+
 ## Correções Cirúrgicas
 - *(Registar sempre que usar `[CORREÇÃO T-XX | Ref: AC-YY]`.)*
