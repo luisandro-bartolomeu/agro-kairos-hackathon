@@ -19,5 +19,12 @@
 | _YYYY-MM-DD HH:MM_ | Onda 2 · `T-07` | Dev Frontend | Diff revisto; Onda 2 Frontend **100% concluída** | `lint+test+build <500KB` | `feat/T-07` |
 | _YYYY-MM-DD HH:MM_ | Fecho · `T-08` | Dev Docs | `README.md` validado (Quickstart Win/Linux, `.env.example`, zero segredos) | — | `feat/T-08` |
 
+### Portão 2B — QA Frontend (RED) · `feat/tests-frontend-red`
+- **Ficheiros:** `frontend/tests/setup.js` (jest-dom, mock API RFC 9457 com registo de pedidos, Web Speech, clipboard, print, polyfills jsdom), `frontend/tests/helpers.js` (contrato de entrada `src/App.jsx` + labels acessíveis), `test_api_and_satellite.test.js` (AC-F03, AC-F08), `test_home_and_navigation.test.jsx` (AC-F01, AC-F02, AC-F09), `test_consultation_and_cycle.test.jsx` (AC-F04, AC-F05, AC-F06, AC-F07, AC-F10).
+- **Isolamento:** `frontend/src/`, `frontend/src/data/geo/*.json` e `backend/` não foram lidos nem alterados. Fontes: apenas `CONSTITUTION.md` + `SPEC.md`.
+- **Resultado RED:** `vitest` → **70 testes, 70 falham** (59 por `src/App.jsx` inexistente; restantes por decoder SMAP, `index.html`, favicon e `src/` em falta). Zero erros de sintaxe/recolha nos testes.
+- **Contratos impostos ao Dev (T-04..T-07):** `export default App` auto-suficiente (router + providers); exports `decodeSmapRgb` + `SMAP_COLORMAP` (`{value, unit:'m³/m³', classKey}` / `null` se alpha 0); `vitest` com `environment: 'jsdom'` e `setupFiles: ['./tests/setup.js']`; devDeps `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/jest-dom`, `@testing-library/user-event`, `@vitejs/plugin-react`.
+- **Pendente (fora do âmbito jsdom):** orçamento `< 500 KB` gzip, contraste WCAG e overflow a `375px` verificam-se no `T-07` (build + browser).
+
 ## Correções Cirúrgicas
 - *(Registar sempre que usar `[CORREÇÃO T-XX | Ref: AC-YY]`.)*
