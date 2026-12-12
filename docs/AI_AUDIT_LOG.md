@@ -41,5 +41,9 @@
 - **Entregue:** `main.jsx`, `App.jsx` (router History API + intercepção de links internos + providers), `Header` (Mapa/Ciclo/Consulta, PT/EN, menu mobile `aria-expanded`, sem botão de consulta duplicado), `Footer`, `HeroLiveRadar` (219.5/152.9/137.6 mm, IC90, épocas), `HeroVideoModal` (`<dialog>` + Escape + devolve foco), `HomePage`, `NotFoundPage`.
 - **Verificação (sem testes):** `eslint src --max-warnings=0` OK; `vite build` OK — JS 80.30 KB gzip + CSS 5.40 KB gzip.
 
+### Onda 2 · `T-06` — Dev Frontend · `feat/T-06`
+- **Entregue:** `AngolaMapSvg` (SVG nativo; GeoJSON importado em runtime, sem leitura pela IA; 3 províncias + 33 municípios coloridos por estado; navegação por teclado), `SatelliteInspectorModal` (alternância Imagem real Sentinel-2/Esri ↔ SMAP L4 em `<canvas>` com leitura em `m³/m³` ao cursor/toque + legenda Muito Seco→Muito Húmido), `AgroCycleRing` (52 semanas `data-semana` + 12 meses + janela), `MapExplorerPage` (botão único de satélite), `CycleExplorerPage` (janela, risco de falsa partida `probabilidade_pct`/IC90/`frequencia_historica`, AbortController), rotas `/mapa` e `/ciclo`.
+- **Verificação (sem testes):** `eslint src --max-warnings=0` OK; `vite build` OK — JS 196.35 KB gzip (GeoJSON incluído) + CSS 5.93 KB gzip, `< 500 KB`.
+
 ## Correções Cirúrgicas
 - *(Registar sempre que usar `[CORREÇÃO T-XX | Ref: AC-YY]`.)*
