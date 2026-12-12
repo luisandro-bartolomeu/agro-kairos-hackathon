@@ -1,0 +1,6 @@
+STATUS=OK (PY_COMPAT=nao, NODE_COMPAT=nao)
+python=3.15.2 pip=26.2.2 node=v26.14.0 npm=11.21.3 git=2.56.1
+global: fastapi/uvicorn/pydantic/requests/pytest/httpx AUSENTES -> instalados em backend/.venv (1 tentativa, exit 0)
+venv: fastapi=0.168.0 uvicorn=0.56.0 pydantic=2.14.4 requests=2.34.2 pytest=9.2.0 httpx=0.29.0
+uso: backend\.venv\Scripts\python.exe -m pytest (shell cmd; .venv ignorado pelo .gitignore)
+rede=OK; shell=cmd (evitar aspas duplas aninhadas em comandos)
