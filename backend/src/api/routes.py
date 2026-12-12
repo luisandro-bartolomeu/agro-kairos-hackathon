@@ -1,11 +1,12 @@
 from datetime import date
 
 from fastapi import APIRouter, Query
+from pydantic import ValidationError
 
 from ..domain import catalog
 from ..domain.models import ConsultaRequest, paginate
 from ..infrastructure.baseline_store import get_store
-from ..services import decision_service
+from ..services import advisory_service, explorer_service
 from .errors import ApiError
 
 health_router = APIRouter()
@@ -17,6 +18,29 @@ def _lang_or_422(value: str) -> str:
     if lang is None:
         raise ApiError(422, "lang: Idioma inválido. Use pt ou en.")
     return lang
+
+
+def _validation_detail(exc: ValidationError) -> str:
+    parts = []
+    for error in exc.errors():
+        field = ".".join(str(item) for item in error.get("loc", ()))
+        if str(error.get("type", "")).startswith("date"):
+            message = "data inválida; use o formato AAAA-MM-DD com um dia existente"
+        else:
+            message = str(error.get("msg", "valor inválido")).removeprefix("Value error, ")
+        parts.append(f"{field}: {message}" if field else message)
+    return "; ".join(parts)
+
+
+def _consulta(**fields) -> ConsultaRequest:
+    try:
+        return ConsultaRequest(**fields)
+    except ValidationError as exc:
+        raise ApiError(422, _validation_detail(exc)) from None
+
+
+def _capital_of(provincia: str) -> str:
+    return explorer_service.capital(catalog.canonical_provincia(provincia) or catalog.PROVINCIAS[0])
 
 
 @health_router.get("/health")
@@ -71,4 +95,49 @@ def municipalities(
 
 @api_router.post("/evaluate")
 def evaluate(body: ConsultaRequest) -> dict:
-    return decision_service.evaluate(body).model_dump(mode="json")
+    return advisory_service.evaluate_current(body).model_dump(mode="json")
+
+
+@api_router.post("/advisory")
+def advisory(body: ConsultaRequest) -> dict:
+    return advisory_service.advisory(body)
+
+
+@api_router.post("/audio-summary")
+def audio_summary(body: ConsultaRequest) -> dict:
+    return advisory_service.audio_summary(body)
+
+
+@api_router.get("/map-overview")
+def map_overview(
+    cultura: str,
+    data_consulta: str | None = None,
+    provincia: str = "Huambo",
+    lang: str = "pt",
+) -> dict:
+    consulta = _consulta(
+        provincia=provincia,
+        municipio=_capital_of(provincia),
+        cultura=cultura,
+        data_consulta=data_consulta or date.today().isoformat(),
+        lang=lang,
+    )
+    return explorer_service.map_overview(consulta.cultura, consulta.data_consulta, consulta.provincia, consulta.lang)
+
+
+@api_router.get("/optimal-planting")
+def optimal_planting(
+    provincia: str,
+    cultura: str,
+    municipio: str | None = None,
+    data_consulta: str | None = None,
+    lang: str = "pt",
+) -> dict:
+    consulta = _consulta(
+        provincia=provincia,
+        municipio=municipio or _capital_of(provincia),
+        cultura=cultura,
+        data_consulta=data_consulta or date.today().isoformat(),
+        lang=lang,
+    )
+    return explorer_service.optimal_planting(consulta)
