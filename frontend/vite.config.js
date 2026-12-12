@@ -4,24 +4,10 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  server: {
-    host: '0.0.0.0',
-    port: 5173,
-  },
-  preview: {
-    host: '0.0.0.0',
-    port: 4173,
-  },
-  build: {
-    target: 'es2022',
-    sourcemap: false,
-    chunkSizeWarningLimit: 500,
-  },
   test: {
     environment: 'jsdom',
-    setupFiles: ['./tests/setup.js'],
-    include: ['tests/**/*.test.{js,jsx}'],
-    globals: false,
-    testTimeout: 10000,
+    setupFiles: ['./src/test/setup.js'],
+    include: ['src/**/*.test.{js,jsx}'],
+    restoreMocks: true,
   },
 });

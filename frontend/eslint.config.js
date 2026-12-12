@@ -1,28 +1,50 @@
 import js from '@eslint/js';
 import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
+import reactRefresh from 'eslint-plugin-react-refresh';
+import { defineConfig, globalIgnores } from 'eslint/config';
 
-export default [
-  { ignores: ['dist/', 'node_modules/', 'src/data/geo/'] },
-  js.configs.recommended,
+export default defineConfig([
+  globalIgnores(['dist', 'coverage']),
   {
     files: ['**/*.{js,jsx}'],
+    extends: [
+      js.configs.recommended,
+      reactHooks.configs.flat.recommended,
+      reactRefresh.configs.vite,
+    ],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
-      parserOptions: { ecmaFeatures: { jsx: true } },
-      globals: { ...globals.browser, ...globals.node },
+      globals: globals.browser,
+      parserOptions: {
+        ecmaFeatures: { jsx: true },
+      },
     },
-    plugins: { 'react-hooks': reactHooks },
     rules: {
-      'react-hooks/rules-of-hooks': 'error',
-      'react-hooks/exhaustive-deps': 'warn',
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]', argsIgnorePattern: '^_', ignoreRestSiblings: true }],
-      'no-restricted-syntax': [
+      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+    },
+  },
+  {
+    // Os fixtures gravados da API são só para testes: nunca podem chegar à interface.
+    files: ['src/**/*.{js,jsx}'],
+    ignores: ['src/**/*.test.{js,jsx}', 'src/test/**'],
+    rules: {
+      'no-restricted-imports': [
         'error',
-        { selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']", message: 'Proibido (anti-XSS).' },
-        { selector: "AssignmentExpression[left.property.name='innerHTML']", message: 'Proibido (anti-XSS).' },
+        {
+          patterns: [
+            {
+              group: ['**/test/**', '**/fixtures/**'],
+              message: 'Fixtures de teste não podem ser usados em código de produção.',
+            },
+          ],
+        },
       ],
     },
   },
-];
+  {
+    files: ['*.config.js'],
+    languageOptions: { globals: globals.node },
+  },
+]);

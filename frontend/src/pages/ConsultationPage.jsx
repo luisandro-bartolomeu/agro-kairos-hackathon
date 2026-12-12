@@ -1,112 +1,104 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ProblemAlert, useI18n } from '../i18n/I18nContext.jsx';
-import { SelectionFields, useExplorerSelection } from '../contexts/ExplorerSelectionContext.jsx';
-import { evaluateAndAdvise, isAbortError } from '../services/api.js';
-import { parseIsoDate } from '../utils/formatters.js';
-import VerdictCard, { FallbackNotice } from '../components/consultation/VerdictCard.jsx';
-import AudioSummaryButton from '../components/consultation/AudioSummaryButton.jsx';
-import ReportActions from '../components/consultation/ReportActions.jsx';
+import { useRef, useState } from 'react';
+import ConsultationForm from '../components/forms/ConsultationForm.jsx';
+import ConsultationModeTabs from '../components/layout/ConsultationModeTabs.jsx';
+import ResultsArea from '../components/results/ResultsArea.jsx';
+import Container from '../components/ui/Container.jsx';
+import Eyebrow from '../components/ui/Eyebrow.jsx';
+import { useCatalogOptions } from '../hooks/useCatalogOptions.js';
+import { useConsultation } from '../hooks/useConsultation.js';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
+import { useI18n } from '../i18n/useI18n.js';
+import { getCrops, getProvinces } from '../services/catalog.js';
+import { getLocalIsoDate } from '../utils/dates.js';
+import { isSameConsultation } from '../utils/report.js';
 
-function validate(selection, municipalities, t) {
-  const errors = {};
-  if (!selection.provincia) errors.provincia = t('common.required');
-  if (!selection.municipio || !municipalities.some((m) => m.nome === selection.municipio)) errors.municipio = t('common.required');
-  if (!selection.cultura) errors.cultura = t('common.required');
-  if (!parseIsoDate(selection.data_consulta)) errors.data_consulta = t('common.required');
-  return errors;
+const STACKED_LAYOUT_QUERY = '(max-width: 1023px)';
+
+/** Em ecrãs estreitos os resultados ficam abaixo do formulário: trazê-los à vista. */
+function revealResults(heading) {
+  if (!heading || !window.matchMedia?.(STACKED_LAYOUT_QUERY).matches) return;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  heading.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
 }
 
 export default function ConsultationPage() {
-  const { t, lang } = useI18n();
-  const { selection, municipalities } = useExplorerSelection();
-  const [errors, setErrors] = useState({});
-  const [state, setState] = useState({ status: 'idle', result: null, error: null, request: null });
-  const controllerRef = useRef(null);
-  const resultRef = useRef(null);
+  const { t, language } = useI18n();
+  useDocumentTitle(t('documentTitle.consultation'));
 
-  useEffect(() => () => controllerRef.current?.abort(), []);
+  // Data de referência fixada ao abrir a página (data local do dispositivo).
+  const [today] = useState(() => getLocalIsoDate());
+  const provinces = useCatalogOptions(getProvinces);
+  const crops = useCatalogOptions(getCrops);
+  const consultation = useConsultation();
+  const resultsHeadingRef = useRef(null);
+  // Valores actuais do formulário (só depois de o utilizador mexer), para detectar quando já não
+  // correspondem à consulta apresentada no relatório.
+  const [draftValues, setDraftValues] = useState(null);
+  const isStale =
+    consultation.submittedParams !== null &&
+    draftValues !== null &&
+    !isSameConsultation(draftValues, consultation.submittedParams);
 
-  const run = useCallback(
-    async (request) => {
-      controllerRef.current?.abort();
-      const controller = new AbortController();
-      controllerRef.current = controller;
-      setState((prev) => ({ ...prev, status: 'loading', error: null, request }));
-      try {
-        const result = await evaluateAndAdvise(request, { signal: controller.signal });
-        if (controller.signal.aborted) return;
-        setState({ status: 'ready', result, error: null, request });
-        requestAnimationFrame(() => resultRef.current?.focus?.());
-      } catch (error) {
-        if (isAbortError(error) || controller.signal.aborted) return;
-        setState({ status: 'error', result: null, error, request });
-      }
-    },
-    [],
-  );
-
-  const onSubmit = (event) => {
-    event.preventDefault();
-    const nextErrors = validate(selection, municipalities, t);
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length) return;
-    run({ ...selection, lang });
+  const handleSubmit = (params) => {
+    const started = consultation.submit(params, { language });
+    if (started) {
+      setDraftValues(params);
+      requestAnimationFrame(() => revealResults(resultsHeadingRef.current));
+    }
   };
-
-  const retry = () => {
-    if (state.request) run({ ...state.request, lang });
-  };
-
-  const { evaluation, advisory } = state.result ?? {};
-  const request = state.request;
-  const reportSelection = useMemo(() => request ?? selection, [request, selection]);
 
   return (
-    <div className="ak-container flex flex-col gap-6 py-8 sm:py-12">
-      <header className="flex flex-col gap-2">
-        <p className="ak-eyebrow">/consulta</p>
-        <h1 className="text-3xl font-bold sm:text-4xl">{t('consult.title')}</h1>
-        <p className="ak-muted">{t('consult.lead')}</p>
+    <Container className="py-14 lg:py-20">
+      <ConsultationModeTabs activeTab="consultation" />
+
+      <header className="max-w-3xl">
+        <Eyebrow className="font-display" data-reveal>
+          {t('consultation.eyebrow')}
+        </Eyebrow>
+        <h1 data-reveal data-reveal-delay="1" className="mt-5 text-4xl leading-[1.08] font-semibold tracking-tight text-ink sm:text-5xl">
+          {t('consultation.title')}
+        </h1>
+        <p className="mt-5 text-lg leading-relaxed text-ink-muted" data-reveal data-reveal-delay="2">
+          {t('consultation.lead')}
+        </p>
       </header>
 
-      <form noValidate onSubmit={onSubmit} className="ak-panel flex flex-col gap-4 p-4 sm:p-5">
-        <SelectionFields errors={errors} disabled={state.status === 'loading'} />
-        <div className="flex justify-end">
-          <button type="submit" className="ak-btn ak-btn-primary w-full sm:w-auto" disabled={state.status === 'loading'}>
-            {state.status === 'loading' ? t('consult.submitting') : t('consult.submit')}
-          </button>
-        </div>
-      </form>
-
-      <section aria-live="polite" aria-busy={state.status === 'loading'} className="flex flex-col gap-4">
-        {state.status === 'idle' ? (
-          <p className="rounded-xl border border-dashed border-[var(--color-panel-border)] p-6 text-center">{t('consult.empty')}</p>
-        ) : null}
-
-        {state.status === 'loading' ? (
-          <div className="ak-panel flex flex-col gap-3 p-6" aria-label={t('common.loading')}>
-            <div className="ak-skeleton h-8 w-48" />
-            <div className="ak-skeleton h-24" />
-            <div className="ak-skeleton h-16" />
-          </div>
-        ) : null}
-
-        {state.status === 'error' ? <ProblemAlert error={state.error} onRetry={retry} /> : null}
-
-        {state.status === 'ready' && evaluation ? (
-          <div ref={resultRef} tabIndex={-1} className="flex flex-col gap-4 outline-none">
-            <FallbackNotice
-              weather={Boolean(evaluation.is_fallback_weather || advisory?.is_fallback_weather)}
-              synthesis={advisory?.fonte_sintese === 'local'}
+      <div className="mt-12 grid gap-14 lg:mt-16 lg:grid-cols-12 lg:gap-12">
+        <div className="lg:col-span-5 xl:col-span-4">
+          <div
+            data-tour="consultation-form"
+            className="rounded-2xl bg-surface px-5 py-7 sm:px-7 lg:sticky lg:top-8"
+            data-reveal
+            data-reveal-delay="3"
+          >
+            <ConsultationForm
+              provinces={provinces}
+              crops={crops}
+              today={today}
+              isPending={consultation.isPending}
+              onSubmit={handleSubmit}
+              onValuesChange={setDraftValues}
+              lastSubmitted={consultation.submittedParams}
+              isStale={isStale}
             />
-            <VerdictCard evaluation={evaluation} advisory={advisory} />
-            <div className="ak-panel grid gap-6 p-4 sm:grid-cols-2 sm:p-6">
-              <AudioSummaryButton request={{ ...request, lang }} />
-              <ReportActions selection={reportSelection} evaluation={evaluation} advisory={advisory} />
-            </div>
           </div>
-        ) : null}
-      </section>
-    </div>
+        </div>
+
+        <div data-tour="consultation-results" className="lg:col-span-7 xl:col-span-8">
+          <ResultsArea
+            submittedParams={consultation.submittedParams}
+            advisory={consultation.advisory}
+            evaluate={consultation.evaluate}
+            crops={crops}
+            onRetry={consultation.retrySource}
+            onRequestAdvisoryLanguage={consultation.requestAdvisoryInLanguage}
+            onRequestEvaluateLanguage={consultation.requestEvaluateInLanguage}
+            today={today}
+            headingRef={resultsHeadingRef}
+            isStale={isStale}
+          />
+        </div>
+      </div>
+    </Container>
   );
 }

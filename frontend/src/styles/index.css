@@ -1,413 +1,275 @@
+/* Tipos de letra alojados com a aplicação (Fontsource, SIL Open Font License 1.1): sem pedidos a
+   serviços externos. O navegador só descarrega os subconjuntos de caracteres que a página usa
+   (latin cobre todos os caracteres portugueses).
+   - Inter (variável 100–900, normal + itálico): interface e texto.
+   - Montserrat (variável 100–900, só normal): títulos e valores de destaque.
+   - Space Mono (estática 400 e 700, só normal): rótulos técnicos, metadados e código. O 700 só
+     é descarregado se for usado (ex.: <code> dentro de negrito), evitando negrito sintético. */
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/inter/wght-italic.css';
+@import '@fontsource-variable/montserrat/wght.css';
+@import '@fontsource/space-mono/400.css';
+@import '@fontsource/space-mono/700.css';
 @import 'tailwindcss';
 
+/*
+ * Identidade visual: NASA Earth Science — Dark Technology (CLAUDE.md §7).
+ *
+ * Duas camadas:
+ *  1. Paleta — as 7 cores aprovadas. Não usar directamente nos componentes.
+ *  2. Tokens semânticos, por função — o que os componentes usam (bg-canvas, text-ink…).
+ *     Mudar a paleta só exige alterar este ficheiro.
+ *
+ * Destaque: Aurora Blue (violeta → azul → cyan, 110°), aprovado a 2026-11-14.
+ *  - Gradiente de acção (botões): pontos com o mesmo tom do Aurora e luminosidade reduzida, para
+ *    que o texto branco puro tenha ≥ 4,5:1 em toda a extensão (mínimo medido: 4,58:1).
+ *  - Gradiente decorativo (Aurora original): só ornamento — desce a 2,83:1 sobre surface, por isso
+ *    nunca é o único sinal de informação ou interacção.
+ *  - Aurora text #6F9BFD: cor sólida derivada, para texto pequeno, hover e foco.
+ *  - Telemetry Cyan fica reservado à gota do logótipo e à ilustração (`brand`).
+ *
+ * Contraste WCAG 2.2 (sobre Space Black / sobre Mission Navy):
+ *   ink          Orbital White           16,9:1 / 14,9:1
+ *   ink-muted    Orbital White a 74 %     9,4:1 /  8,3:1
+ *   ink-subtle   Orbital White a 60 %     6,5:1 /  5,7:1
+ *   label        Aurora text #6F9BFD      7,1:1 /  6,3:1  (rótulos, unidades, ícones, marcadores)
+ *   interactive  Aurora text #6F9BFD      7,1:1 /  6,3:1  (também anel de foco, ≥ 3:1)
+ *   danger       NASA Red                 5,3:1 /  4,7:1  (margem curta sobre surface)
+ *   line-strong  Steel Blue               4,6:1 /  4,1:1  (contornos e ícones, ≥ 3:1)
+ * Botão principal: branco #FFF sobre o gradiente de acção ≥ 4,58:1 (hover 5,43:1; active
+ * 6,49:1). Orbital White não serve aí (4,05:1 no ponto azul).
+ * Selecção de texto: branco sobre #2B6AFD (4,58:1).
+ * NASA Blue e Telemetry Cyan ficam só na paleta para a ilustração e a gota do logótipo.
+ */
 @theme {
+  /* Desactiva a paleta por omissão do Tailwind (emerald, amber, slate, white…): só existem as
+     cores abaixo, e uma classe fora da paleta não gera CSS. */
+  --color-*: initial;
+
+  /* 1. Paleta */
   --color-space-black: #080f1e;
   --color-mission-navy: #0b1d35;
-  --color-panel: #102844;
-  --color-panel-border: #1d3a5c;
+  --color-nasa-blue: #0b3d91;
+  --color-telemetry-cyan: #00a6d6;
+  --color-nasa-red: #fc3d21;
   --color-orbital-white: #eaf2f8;
   --color-steel-blue: #647f9b;
-  --color-muted: #a9bccf;
-  --color-telemetry-cyan: #00a6d6;
-  --color-aurora-text: #6f9bfd;
-  --color-aurora-1: #5b3bff;
-  --color-aurora-2: #2d6cff;
-  --color-aurora-3: #20cfff;
-  --color-action-1: #4b31d6;
-  --color-action-2: #2b6afd;
-  --color-action-3: #138cb8;
-  --color-favoravel: #22a06b;
-  --color-aguardar: #e58a32;
-  --color-desfavoravel: #fc3d21;
-  --color-favoravel-text: #4fd19a;
-  --color-aguardar-text: #f2a65e;
-  --color-desfavoravel-text: #ff7a66;
+  --color-white: #ffffff; /* só texto sobre o gradiente de acção */
 
-  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Cascadia Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  /* Aurora Blue — gradiente de destaque (violeta, azul, cyan) e cor sólida derivada */
+  --color-aurora-violet: #5b3bff;
+  --color-aurora-blue: #2d6cff;
+  --color-aurora-cyan: #20cfff;
+  --color-aurora-text: #6f9bfd; /* azul do Aurora aclarado: texto pequeno, hover, foco */
+  --color-aurora-deep: #2b6afd; /* azul do gradiente de acção: fundo da selecção (branco 4,58:1) */
 
-  --radius-card: 1rem;
-  --shadow-glow: 0 0 0 1px rgb(0 166 214 / 0.18), 0 18px 48px -24px rgb(0 166 214 / 0.45);
+  /* Cores semânticas dos resultados — exclusivas dos estados e dos seus avisos; nunca em botões */
+  --color-signal-green: #22a06b;
+  --color-signal-orange: #e58a32;
+
+  /* 2. Tokens semânticos */
+  /* Identidade */
+  --color-brand: var(--color-telemetry-cyan); /* só a gota do logótipo (a ilustração usa a paleta) */
+
+  /* Superfícies e linhas */
+  --color-canvas: var(--color-space-black); /* fundo da página */
+  --color-surface: var(--color-mission-navy); /* painéis, faixas, rodapé, cartões */
+  --color-line: color-mix(in srgb, var(--color-orbital-white) 14%, transparent); /* fios decorativos */
+  --color-line-strong: var(--color-steel-blue); /* contornos, ícones e marcadores (≥ 3:1) */
+
+  /* Texto */
+  --color-ink: var(--color-orbital-white); /* texto principal e títulos */
+  --color-ink-muted: color-mix(in srgb, var(--color-orbital-white) 74%, var(--color-space-black));
+  --color-ink-subtle: color-mix(in srgb, var(--color-orbital-white) 60%, var(--color-space-black));
+  --color-label: var(--color-aurora-text); /* rótulos, eyebrows, unidades, ícones (7,1:1 / 6,3:1) */
+  --color-selection: var(--color-aurora-deep); /* fundo da selecção de texto, com texto branco */
+
+  /* Acção e interacção. O fundo dos botões principais é o gradiente `bg-action` (utilitário
+     abaixo), não uma cor. */
+  --color-action-ink: var(--color-white); /* texto sobre bg-action (≥ 4,58:1) */
+  --color-interactive: var(--color-aurora-text); /* hover de navegação, ligações e campos */
+  --color-focus: var(--color-aurora-text); /* anel de foco: 7,1:1 sobre canvas, 6,3:1 sobre surface */
+
+  /* Estados da recomendação — texto, ícone, contorno e barra na cor do estado; nunca preenchidos.
+     Contraste (texto sobre surface / contorno e barra sobre canvas): favorável 5,1:1 / 5,8:1;
+     aguardar 6,5:1 / 7,3:1; desfavorável 4,7:1 / 5,3:1. Ausente e não reconhecido: neutros. */
+  --color-status-favorable: var(--color-signal-green);
+  --color-status-wait: var(--color-signal-orange);
+  --color-status-unfavorable: var(--color-nasa-red);
+
+  /* Feedback de funcionamento — filete + ícone; o texto fica em ink */
+  --color-danger: var(--color-nasa-red); /* erros técnicos (falha de serviço, validação) */
+  --color-info: var(--color-steel-blue); /* avisos informativos (4,6:1 / 4,1:1, gráfico) */
+
+  /* Tipografia. `--font-mono` é o único token monoespaçado: serve `font-mono`, `type-label`,
+     `type-meta` e, pelo preflight do Tailwind, todos os <code> e <pre>. */
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Montserrat Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+/*
+ * Space Mono só em textos curtos — nunca em parágrafos, unidades (ficam em Inter) nem valores de
+ * destaque (Montserrat). Peso 400 explícito: evita herdar 600/700 de um contexto em negrito.
+ *
+ * type-label — eyebrows, rótulos de secção, títulos do rodapé, «Nível de confiança».
+ *   12 px em maiúsculas: a Space Mono é larga (~0,61 em por carácter); maior pesaria demais
+ *   ao lado da Montserrat.
+ * type-meta — metadados em caixa mista: etiquetas de estado, identificação de fontes de dados.
+ */
+@utility type-label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+@utility type-meta {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+
+/*
+ * Gradientes Aurora Blue.
+ *
+ * Acção (botões principais): o violeta original e azul/cyan com o mesmo tom (OKLCH) e
+ * luminosidade reduzida, para texto branco ≥ 4,5:1 em toda a extensão (amostrado em 201 pontos):
+ *   repouso #5B3BFF → #2B6AFD → #097F9F   mínimo 4,58:1
+ *   hover   #5228F1 → #1F5DEF → #017390   mínimo 5,43:1  (luminosidade − 0,04)
+ *   active  #4A0BE2 → #134FE1 → #016681   mínimo 6,49:1  (luminosidade − 0,08)
+ * Para os desactivar (botão indisponível) usar `bg-none`: estes utilitários definem
+ * background-image, não background-color.
+ */
+/* Os valores vivem em variáveis (--gradient-*, em @layer base), partilhadas com motion.css. */
+@utility bg-action {
+  background-image: var(--gradient-action);
+}
+
+@utility bg-action-hover {
+  background-image: var(--gradient-action-hover);
+}
+
+@utility bg-action-active {
+  background-image: var(--gradient-action-active);
+}
+
+/*
+ * Decorativo (Aurora original). Só ornamento: 3,2:1 sobre canvas, 2,83:1 sobre surface no início
+ * violeta — nunca o único sinal de informação ou interacção.
+ *   bg-aurora        110°, superfícies e filetes horizontais
+ *   bg-aurora-y      180°, elementos verticais estreitos (a 110° pareceriam de uma só cor)
+ *   indicator-aurora barra de 2 px sob um texto (ex.: página actual, a par de outra pista)
+ */
+@utility bg-aurora {
+  background-image: var(--gradient-aurora);
+}
+
+@utility bg-aurora-y {
+  background-image: var(--gradient-aurora-y);
+}
+
+/* Filetes em gradiente (border-image: não respeita cantos arredondados — só em filetes rectos). */
+@utility border-l-aurora {
+  border-left-width: 2px;
+  border-left-style: solid;
+  border-image: var(--gradient-aurora-y) 1;
+}
+
+@utility border-t-aurora {
+  border-top-width: 2px;
+  border-top-style: solid;
+  border-image: var(--gradient-aurora) 1;
+}
+
+@utility indicator-aurora {
+  background-image: var(--gradient-aurora);
+  background-size: 100% 2px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  padding-bottom: 0.375rem;
 }
 
 @layer base {
+  /* Gradientes Aurora Blue — fonte única (utilitários acima e motion.css). */
   :root {
-    color-scheme: dark;
+    --gradient-action: linear-gradient(110deg, #5b3bff, #2b6afd, #097f9f);
+    --gradient-action-hover: linear-gradient(110deg, #5228f1, #1f5def, #017390);
+    --gradient-action-active: linear-gradient(110deg, #4a0be2, #134fe1, #016681);
+    --gradient-aurora: linear-gradient(
+      110deg,
+      var(--color-aurora-violet),
+      var(--color-aurora-blue),
+      var(--color-aurora-cyan)
+    );
+    --gradient-aurora-y: linear-gradient(
+      180deg,
+      var(--color-aurora-violet),
+      var(--color-aurora-blue),
+      var(--color-aurora-cyan)
+    );
   }
 
   html {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    color-scheme: dark;
     -webkit-text-size-adjust: 100%;
-    scroll-behavior: smooth;
   }
 
   body {
-    margin: 0;
-    min-width: 320px;
-    min-height: 100dvh;
-    overflow-x: hidden;
-    background-color: var(--color-space-black);
-    background-image:
-      radial-gradient(60rem 30rem at 85% -10%, rgb(45 108 255 / 0.16), transparent 60%),
-      radial-gradient(40rem 24rem at -10% 10%, rgb(0 166 214 / 0.1), transparent 60%);
-    background-attachment: fixed;
-    color: var(--color-orbital-white);
     font-family: var(--font-sans);
-    line-height: 1.55;
+    line-height: 1.6;
+    text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
   }
 
   h1,
   h2,
-  h3 {
-    line-height: 1.15;
-    letter-spacing: -0.01em;
+  h3,
+  h4 {
+    font-family: var(--font-display);
     text-wrap: balance;
+    letter-spacing: -0.01em;
   }
 
-  a {
-    color: var(--color-aurora-text);
-    text-underline-offset: 3px;
+  p {
+    text-wrap: pretty;
   }
 
+  ::selection {
+    background-color: var(--color-selection);
+    color: var(--color-white);
+  }
+
+  /* Foco sempre visível para navegação por teclado (Telemetry Cyan ≥ 6:1 nos fundos escuros). */
   :focus-visible {
-    outline: 3px solid var(--color-aurora-text);
-    outline-offset: 2px;
-    border-radius: 6px;
+    outline: 3px solid var(--color-focus);
+    outline-offset: 3px;
+    border-radius: 2px;
   }
 
-  img,
-  svg,
-  video,
-  iframe {
-    max-width: 100%;
+  /* Destinos de foco programático (conteúdo principal, secções) não mostram contorno. */
+  [tabindex='-1']:focus {
+    outline: none;
   }
 
-  input,
-  select,
-  textarea,
-  button {
-    font: inherit;
-  }
-
-  input[type='date']::-webkit-calendar-picker-indicator {
-    filter: invert(0.85);
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
     *::after {
-      animation-duration: 0.001ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.001ms !important;
-      scroll-behavior: auto !important;
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
     }
-  }
-}
-
-@layer components {
-  .ak-container {
-    width: 100%;
-    max-width: 80rem;
-    margin-inline: auto;
-    padding-inline: 1rem;
-  }
-
-  @media (min-width: 768px) {
-    .ak-container {
-      padding-inline: 2rem;
-    }
-  }
-
-  .ak-panel {
-    background: linear-gradient(180deg, rgb(16 40 68 / 0.9), rgb(11 29 53 / 0.92));
-    border: 1px solid var(--color-panel-border);
-    border-radius: var(--radius-card);
-  }
-
-  .ak-panel-glow {
-    box-shadow: var(--shadow-glow);
-  }
-
-  .ak-eyebrow {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--color-telemetry-cyan);
-  }
-
-  .ak-muted {
-    color: var(--color-muted);
-  }
-
-  .ak-gradient-text {
-    background: linear-gradient(90deg, var(--color-aurora-text), var(--color-aurora-3));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-
-  .ak-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    min-height: 2.75rem;
-    padding: 0.625rem 1.125rem;
-    border-radius: 0.75rem;
-    font-weight: 600;
-    text-decoration: none;
-    cursor: pointer;
-    border: 1px solid transparent;
-    transition:
-      transform 120ms ease,
-      background-color 160ms ease,
-      border-color 160ms ease,
-      box-shadow 160ms ease;
-  }
-
-  .ak-btn:active {
-    transform: translateY(1px);
-  }
-
-  .ak-btn:disabled,
-  .ak-btn[aria-disabled='true'] {
-    opacity: 0.55;
-    cursor: not-allowed;
-    transform: none;
-  }
-
-  .ak-btn-primary {
-    color: #ffffff;
-    background-image: linear-gradient(90deg, var(--color-action-1), var(--color-action-2) 55%, var(--color-action-3));
-    box-shadow: 0 10px 30px -14px rgb(43 106 253 / 0.8);
-  }
-
-  .ak-btn-primary:hover:not(:disabled) {
-    box-shadow: 0 12px 34px -12px rgb(43 106 253 / 0.95);
-  }
-
-  .ak-btn-secondary {
-    color: var(--color-orbital-white);
-    background-color: rgb(16 40 68 / 0.85);
-    border-color: var(--color-panel-border);
-  }
-
-  .ak-btn-secondary:hover:not(:disabled) {
-    border-color: var(--color-telemetry-cyan);
-  }
-
-  .ak-btn-ghost {
-    color: var(--color-orbital-white);
-    background: transparent;
-  }
-
-  .ak-btn-ghost:hover:not(:disabled) {
-    background-color: rgb(234 242 248 / 0.06);
-  }
-
-  .ak-field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-  }
-
-  .ak-label {
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: var(--color-orbital-white);
-  }
-
-  .ak-input {
-    min-height: 2.75rem;
-    width: 100%;
-    padding: 0.5rem 0.75rem;
-    border-radius: 0.625rem;
-    border: 1px solid var(--color-panel-border);
-    background-color: var(--color-space-black);
-    color: var(--color-orbital-white);
-  }
-
-  .ak-input:hover {
-    border-color: var(--color-steel-blue);
-  }
-
-  .ak-input[aria-invalid='true'] {
-    border-color: var(--color-desfavoravel);
-  }
-
-  .ak-field-error {
-    font-size: 0.8125rem;
-    color: var(--color-desfavoravel-text);
-  }
-
-  .ak-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding: 0.25rem 0.625rem;
-    border-radius: 999px;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    border: 1px solid currentColor;
-  }
-
-  .ak-status-favoravel {
-    color: var(--color-favoravel-text);
-    background-color: rgb(34 160 107 / 0.14);
-  }
-
-  .ak-status-aguardar {
-    color: var(--color-aguardar-text);
-    background-color: rgb(229 138 50 / 0.14);
-  }
-
-  .ak-status-desfavoravel {
-    color: var(--color-desfavoravel-text);
-    background-color: rgb(252 61 33 / 0.14);
-  }
-
-  .ak-alert {
-    display: flex;
-    gap: 0.75rem;
-    align-items: flex-start;
-    padding: 0.875rem 1rem;
-    border-radius: 0.75rem;
-    border: 1px solid var(--color-panel-border);
-    background-color: rgb(11 29 53 / 0.92);
-  }
-
-  .ak-alert-error {
-    border-color: rgb(252 61 33 / 0.6);
-    background-color: rgb(252 61 33 / 0.1);
-  }
-
-  .ak-alert-warning {
-    border-color: rgb(229 138 50 / 0.6);
-    background-color: rgb(229 138 50 / 0.1);
-  }
-
-  .ak-alert-info {
-    border-color: rgb(0 166 214 / 0.5);
-    background-color: rgb(0 166 214 / 0.08);
-  }
-
-  .ak-mono {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .ak-skeleton {
-    border-radius: 0.5rem;
-    background: linear-gradient(90deg, rgb(29 58 92 / 0.5), rgb(29 58 92 / 0.9), rgb(29 58 92 / 0.5));
-    background-size: 200% 100%;
-    animation: ak-shimmer 1.4s linear infinite;
-  }
-
-  .ak-sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  .ak-skip-link {
-    position: absolute;
-    left: 1rem;
-    top: -4rem;
-    z-index: 100;
-    padding: 0.5rem 1rem;
-    border-radius: 0.5rem;
-    background: var(--color-mission-navy);
-    color: var(--color-orbital-white);
-  }
-
-  .ak-skip-link:focus {
-    top: 1rem;
-  }
-
-  .ak-dialog {
-    width: min(56rem, calc(100vw - 2rem));
-    max-height: calc(100dvh - 2rem);
-    padding: 0;
-    border: 1px solid var(--color-panel-border);
-    border-radius: var(--radius-card);
-    background: var(--color-mission-navy);
-    color: var(--color-orbital-white);
-  }
-
-  .ak-dialog::backdrop {
-    background: rgb(8 15 30 / 0.8);
-    backdrop-filter: blur(4px);
-  }
-
-  .ak-print-only {
-    display: none;
-  }
-}
-
-@keyframes ak-shimmer {
-  from {
-    background-position: 200% 0;
-  }
-  to {
-    background-position: -200% 0;
-  }
-}
-
-@media print {
-  @page {
-    margin: 16mm;
-  }
-
-  body {
-    background: #ffffff !important;
-    color: #000000 !important;
-  }
-
-  header,
-  footer,
-  nav,
-  .ak-no-print,
-  .ak-skip-link {
-    display: none !important;
-  }
-
-  .ak-print-only {
-    display: block !important;
-  }
-
-  .ak-panel,
-  .ak-alert {
-    background: #ffffff !important;
-    border-color: #999999 !important;
-    box-shadow: none !important;
-    color: #000000 !important;
-  }
-
-  .ak-muted,
-  .ak-eyebrow,
-  .ak-gradient-text {
-    color: #333333 !important;
-    background: none !important;
-    -webkit-text-fill-color: currentColor;
-  }
-
-  .ak-status-favoravel,
-  .ak-status-aguardar,
-  .ak-status-desfavoravel {
-    background: none !important;
-    color: #000000 !important;
-  }
-
-  a {
-    color: #000000 !important;
   }
 }

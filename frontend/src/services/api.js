@@ -1,213 +1,200 @@
-import { API_BASE_URL, CATALOG_CACHE_TTL_MS, REQUEST_TIMEOUT_MS } from '../config/env.js';
-import { fallbackCrops, fallbackMunicipalities, fallbackProvinces } from '../config/catalogFallback.js';
+import { resolveApiBaseUrl, resolveApiTimeoutMs } from '../config/env.js';
+import { isPlainObject } from '../utils/validators.js';
 
-export class ApiProblemError extends Error {
-  constructor({ status = 0, title = '', detail = '', type = 'about:blank', instance = '', correlationId = '', retryAfter = null, kind = 'http' }) {
-    super(detail || title || `HTTP ${status}`);
-    this.name = 'ApiProblemError';
-    this.status = status;
-    this.title = title;
-    this.detail = detail;
-    this.type = type;
-    this.instance = instance;
-    this.correlationId = correlationId;
-    this.retryAfter = retryAfter;
+/**
+ * Tipos de falha:
+ * - network:    sem ligação ou servidor inalcançável
+ * - timeout:    o pedido excedeu o tempo máximo
+ * - aborted:    cancelado pelo próprio cliente (ex.: nova consulta)
+ * - validation: HTTP 422 — a API rejeitou os parâmetros
+ * - http:       outro estado HTTP não-2xx
+ * - malformed:  resposta 2xx que não é JSON ou não tem a estrutura esperada
+ * - demoUnavailable: só no modo de demonstração — pedido sem resposta gravada (nunca é inventada)
+ */
+export const API_ERROR_KINDS = Object.freeze({
+  network: 'network',
+  timeout: 'timeout',
+  aborted: 'aborted',
+  validation: 'validation',
+  http: 'http',
+  malformed: 'malformed',
+  demoUnavailable: 'demoUnavailable',
+});
+
+export class ApiError extends Error {
+  /**
+   * @param {keyof typeof API_ERROR_KINDS} kind
+   * @param {string} message mensagem técnica (não mostrar ao utilizador)
+   * @param {{ status?: number|null, path?: string, details?: string[], fields?: string[], cause?: unknown }} [info]
+   */
+  constructor(kind, message, { status = null, path = '', details = [], fields = [], cause } = {}) {
+    super(message, cause === undefined ? undefined : { cause });
+    this.name = 'ApiError';
     this.kind = kind;
-  }
-
-  get isNetwork() {
-    return this.kind === 'network';
-  }
-
-  get isTimeout() {
-    return this.kind === 'timeout';
-  }
-
-  get isRateLimited() {
-    return this.status === 429;
-  }
-
-  get isValidation() {
-    return this.status === 422;
+    this.status = status;
+    this.path = path;
+    /** Mensagens legíveis devolvidas pela API (ex.: `detail[].msg` de um 422). */
+    this.details = details;
+    /** Campos rejeitados num 422 (último elemento de `detail[].loc`, ex.: `lang`). */
+    this.fields = fields;
   }
 }
 
-export function createCorrelationId() {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  const rand = () => Math.random().toString(16).slice(2, 10);
-  return `ak-${Date.now().toString(16)}-${rand()}-${rand()}`;
+/**
+ * Transporte de rede: único ponto onde os pedidos saem da aplicação.
+ * Por omissão (sempre, em produção) é o `fetch` do navegador. Só o modo de demonstração
+ * (VITE_DEMO_MODE=true, carregado à parte em main.jsx) o substitui por reprodução de respostas
+ * gravadas — e, nesse caso, `fetch` nunca é chamado: as duas origens nunca se misturam.
+ */
+let customTransport = null;
+
+/** @param {(url: string, init: RequestInit) => Promise<{ ok: boolean, status: number, text: () => Promise<string> }>} transport */
+export function setTransport(transport) {
+  customTransport = transport;
 }
 
-export function parseRetryAfter(value) {
-  if (value == null || value === '') return null;
-  const seconds = Number(value);
-  if (Number.isFinite(seconds)) return Math.max(0, Math.ceil(seconds));
-  const date = Date.parse(value);
-  if (Number.isNaN(date)) return null;
-  return Math.max(0, Math.ceil((date - Date.now()) / 1000));
+/** Repõe o transporte por omissão (`fetch`). */
+export function resetTransport() {
+  customTransport = null;
 }
 
-function buildUrl(path, query) {
-  const url = new URL(`${API_BASE_URL}${path}`);
-  if (query) {
-    Object.entries(query).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, String(value));
-    });
+function send(url, init) {
+  return customTransport ? customTransport(url, init) : fetch(url, init);
+}
+
+/** Extrai mensagens do formato de erro FastAPI observado: `{ detail: string | [{ msg }] }`. */
+export function extractErrorDetails(body) {
+  if (!isPlainObject(body)) return [];
+  const { detail } = body;
+  if (typeof detail === 'string') return [detail];
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => (isPlainObject(item) && typeof item.msg === 'string' ? item.msg : null))
+      .filter(Boolean);
   }
-  return url.toString();
+  return [];
 }
 
-async function readBody(response) {
-  const text = await response.text();
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return { detail: text };
-  }
+/** Campos rejeitados num 422 FastAPI: último elemento textual de `detail[].loc`. */
+export function extractErrorFields(body) {
+  if (!isPlainObject(body) || !Array.isArray(body.detail)) return [];
+  return body.detail
+    .map((item) => (isPlainObject(item) && Array.isArray(item.loc) ? item.loc.at(-1) : null))
+    .filter((field) => typeof field === 'string');
 }
 
-function linkSignals(external, controller) {
-  if (!external) return () => {};
-  if (external.aborted) {
-    controller.abort(external.reason);
-    return () => {};
-  }
-  const onAbort = () => controller.abort(external.reason);
-  external.addEventListener('abort', onAbort, { once: true });
-  return () => external.removeEventListener('abort', onAbort);
-}
-
-export async function request(path, { method = 'GET', query, body, signal, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
-  const correlationId = createCorrelationId();
+/**
+ * Combina o sinal externo (cancelamento) com um temporizador, sem depender de AbortSignal.any
+ * (indisponível em navegadores mais antigos).
+ */
+function createRequestSignal(externalSignal, timeoutMs) {
   const controller = new AbortController();
-  const unlink = linkSignals(signal, controller);
   let timedOut = false;
+
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
   }, timeoutMs);
 
-  const headers = { Accept: 'application/json, application/problem+json', 'X-Correlation-ID': correlationId };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  return {
+    signal: controller.signal,
+    didTimeout: () => timedOut,
+    cleanup: () => {
+      clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+    },
+  };
+}
+
+async function readJson(response) {
+  const text = await response.text();
+  if (text.trim() === '') return { ok: false, value: undefined };
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false, value: undefined };
+  }
+}
+
+/**
+ * Pedido JSON à API. Devolve o JSON tal como recebido (nomes de campos da API preservados).
+ * @param {string} path
+ * @param {{ method?: string, body?: unknown, signal?: AbortSignal, timeoutMs?: number, baseUrl?: string }} [options]
+ * @throws {ApiError}
+ */
+export async function requestJson(path, options = {}) {
+  const {
+    method = 'GET',
+    body,
+    signal,
+    timeoutMs = resolveApiTimeoutMs(),
+    baseUrl = resolveApiBaseUrl(),
+  } = options;
+
+  if (signal?.aborted) throw new ApiError('aborted', 'Pedido cancelado', { path });
+
+  const headers = {
+    Accept: 'application/json',
+    'X-Correlation-ID': globalThis.crypto?.randomUUID?.() ?? String(Date.now()),
+  };
+  const init = { method, headers };
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+
+  const request = createRequestSignal(signal, timeoutMs);
+  init.signal = request.signal;
 
   let response;
   try {
-    response = await fetch(buildUrl(path, query), {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
-    });
+    response = await send(`${baseUrl}${path}`, init);
   } catch (error) {
-    if (signal?.aborted && !timedOut) throw error;
-    throw new ApiProblemError({
-      kind: timedOut ? 'timeout' : 'network',
-      title: timedOut ? 'timeout' : 'network',
-      detail: '',
-      instance: path,
-      correlationId,
-    });
-  } finally {
-    clearTimeout(timer);
-    unlink();
+    request.cleanup();
+    // Erros já classificados pelo transporte (modo de demonstração) passam sem alteração.
+    if (error instanceof ApiError) throw error;
+    if (request.didTimeout()) {
+      throw new ApiError('timeout', `Tempo esgotado após ${timeoutMs} ms`, { path, cause: error });
+    }
+    if (signal?.aborted) {
+      throw new ApiError('aborted', 'Pedido cancelado', { path, cause: error });
+    }
+    throw new ApiError('network', 'Falha de rede', { path, cause: error });
   }
 
-  const payload = await readBody(response);
+  let parsed;
+  try {
+    parsed = await readJson(response);
+  } catch (error) {
+    // O corpo pode ser interrompido pelo temporizador ou por cancelamento a meio da leitura.
+    request.cleanup();
+    if (request.didTimeout()) {
+      throw new ApiError('timeout', `Tempo esgotado após ${timeoutMs} ms`, { path, cause: error });
+    }
+    if (signal?.aborted) throw new ApiError('aborted', 'Pedido cancelado', { path, cause: error });
+    throw new ApiError('network', 'Falha ao ler a resposta', { path, cause: error });
+  }
+  request.cleanup();
+
   if (!response.ok) {
-    const problem = payload && typeof payload === 'object' ? payload : {};
-    throw new ApiProblemError({
-      status: response.status,
-      title: typeof problem.title === 'string' ? problem.title : '',
-      detail: typeof problem.detail === 'string' ? problem.detail : '',
-      type: typeof problem.type === 'string' ? problem.type : 'about:blank',
-      instance: typeof problem.instance === 'string' ? problem.instance : path,
-      correlationId: problem.correlation_id || response.headers.get('X-Correlation-ID') || correlationId,
-      retryAfter: parseRetryAfter(response.headers.get('Retry-After')),
-      kind: 'http',
-    });
+    const details = parsed.ok ? extractErrorDetails(parsed.value) : [];
+    if (response.status === 429) {
+      const retryAfter = response.headers?.get?.('Retry-After');
+      if (retryAfter) details.push(`Retry-After: ${retryAfter}`);
+    }
+    const fields = parsed.ok ? extractErrorFields(parsed.value) : [];
+    const kind = response.status === 422 ? 'validation' : 'http';
+    throw new ApiError(kind, `HTTP ${response.status}`, { status: response.status, path, details, fields });
   }
-  return payload;
-}
 
-const catalogCache = new Map();
-
-async function cachedCatalog(key, loader, fallback) {
-  const now = Date.now();
-  const hit = catalogCache.get(key);
-  if (hit && (hit.promise || hit.expires > now)) return hit.promise ?? hit.value;
-
-  const promise = loader()
-    .then((data) => {
-      const value = { items: Array.isArray(data?.items) ? data.items : [], fromFallback: false };
-      catalogCache.set(key, { value, expires: Date.now() + CATALOG_CACHE_TTL_MS });
-      return value;
-    })
-    .catch((error) => {
-      catalogCache.delete(key);
-      if (error instanceof ApiProblemError && (error.isNetwork || error.isTimeout || error.status >= 500)) {
-        return { items: fallback(), fromFallback: true, error };
-      }
-      throw error;
-    });
-
-  catalogCache.set(key, { promise, expires: 0 });
-  return promise;
-}
-
-export function clearCatalogCache() {
-  catalogCache.clear();
-}
-
-export function getProvinces() {
-  return cachedCatalog('provinces', () => request('/api/v1/provinces', { query: { page: 1, page_size: 20 } }), fallbackProvinces);
-}
-
-export function getCrops(lang = 'pt') {
-  return cachedCatalog(`crops:${lang}`, () => request('/api/v1/crops', { query: { lang, page: 1, page_size: 20 } }), () => fallbackCrops(lang));
-}
-
-export function getMunicipalities(provincia) {
-  return cachedCatalog(
-    `municipalities:${provincia}`,
-    () => request('/api/v1/municipalities', { query: { provincia, page: 1, page_size: 100 } }),
-    () => fallbackMunicipalities(provincia),
-  );
-}
-
-function consultationBody({ provincia, municipio, cultura, data_consulta, lang }) {
-  return { provincia, municipio, cultura, data_consulta, lang };
-}
-
-export function evaluate(params, { signal } = {}) {
-  return request('/api/v1/evaluate', { method: 'POST', body: consultationBody(params), signal });
-}
-
-export function advisory(params, { signal } = {}) {
-  return request('/api/v1/advisory', { method: 'POST', body: consultationBody(params), signal });
-}
-
-export async function evaluateAndAdvise(params, { signal } = {}) {
-  const [evaluation, advice] = await Promise.all([evaluate(params, { signal }), advisory(params, { signal })]);
-  return { evaluation, advisory: advice };
-}
-
-export function audioSummary(params, { signal } = {}) {
-  return request('/api/v1/audio-summary', { method: 'POST', body: consultationBody(params), signal });
-}
-
-export function mapOverview({ cultura, data_consulta, provincia, lang }, { signal } = {}) {
-  return request('/api/v1/map-overview', { query: { cultura, data_consulta, provincia, lang }, signal });
-}
-
-export function optimalPlanting({ provincia, cultura, municipio, data_consulta, lang }, { signal } = {}) {
-  return request('/api/v1/optimal-planting', { query: { provincia, cultura, municipio, data_consulta, lang }, signal });
-}
-
-export function health({ signal } = {}) {
-  return request('/health', { signal });
-}
-
-export function isAbortError(error) {
-  return error?.name === 'AbortError';
+  if (!parsed.ok) {
+    throw new ApiError('malformed', 'Resposta sem JSON válido', { status: response.status, path });
+  }
+  return parsed.value;
 }

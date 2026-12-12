@@ -1,71 +1,91 @@
-import { formatDate, formatMm, formatMoisture, formatScore, toPlainText, toSafeList } from './formatters.js';
-import { cropLabel } from '../config/catalogFallback.js';
+// Lógica pura do relatório. Não faz pedidos: trabalha só com os estados já recebidos.
 
-export function buildReportText({ selection, evaluation, advisory, t, lang = 'pt' }) {
-  const source = advisory ?? evaluation ?? {};
-  const metricas = source.metricas ?? evaluation?.metricas ?? {};
-  const status = source.status ?? evaluation?.status;
-  const lines = [
-    t('report.title'),
-    '',
-    `${t('report.verdict')}: ${status ? t(`status.${status}`) : '—'}`,
-    `${t('report.confidence')}: ${formatScore(source.score_confianca ?? evaluation?.score_confianca)}`,
-    `${t('report.location')}: ${selection.municipio}, ${selection.provincia}`,
-    `${t('report.crop')}: ${cropLabel(selection.cultura, lang)}`,
-    `${t('report.date')}: ${selection.data_consulta} (${formatDate(selection.data_consulta, lang)})`,
-    '',
-    `${t('metrics.recentRain')}: ${formatMm(metricas.chuva_acumulada_recente_mm, lang)}`,
-    `${t('metrics.rootMoisture')}: ${formatMoisture(metricas.humidade_solo_raiz)}`,
-    `${t('metrics.forecast7d')}: ${formatMm(metricas.previsao_7dias_mm, lang)}`,
-  ];
+import { RESULT_SOURCES } from '../config/api.js';
+import { FIELD_LABELS, ISSUE_PROBLEM_LABELS } from '../config/fieldLabels.js';
+import { formatIsoDateLong } from './format.js';
+import { isValidIsoDate } from './validators.js';
 
-  const recommendation = toPlainText(advisory?.recomendacao_extensao);
-  if (recommendation) lines.push('', `${t('report.recommendation')}:`, recommendation);
+const CONSULTATION_FIELDS = ['provincia', 'municipio', 'cultura', 'data_consulta'];
 
-  const reasons = toSafeList(evaluation?.justificacoes_tecnicas).map(toPlainText).filter(Boolean);
-  if (reasons.length) {
-    lines.push('', `${t('report.reasons')}:`);
-    reasons.forEach((r) => lines.push(`- ${r}`));
-  }
-
-  if (source.is_fallback_weather || advisory?.fonte_sintese === 'local') {
-    lines.push('', t('fallback.report'));
-  }
-
-  lines.push('', t('report.footer'));
-  return lines.join('\n');
+/**
+ * "Huambo (Caála) · Milho · 12 de novembro de 2026" — identificação curta de uma consulta.
+ * - `language`: idioma da data;
+ * - `cropLabel`: nome da cultura na interface (por omissão, o valor enviado à API).
+ * Província e município são nomes próprios e ficam iguais em todos os idiomas.
+ */
+export function describeConsultation(params, { language, cropLabel = (value) => value } = {}) {
+  if (!params) return '';
+  const location = params.municipio ? `${params.provincia} (${params.municipio})` : params.provincia;
+  return [location, cropLabel(params.cultura), formatIsoDateLong(params.data_consulta, language)].join(' · ');
 }
 
-export async function copyReport(text) {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return true;
-  }
-  const area = document.createElement('textarea');
-  area.value = text;
-  area.setAttribute('readonly', '');
-  area.style.position = 'fixed';
-  area.style.opacity = '0';
-  document.body.appendChild(area);
-  area.select();
-  try {
-    return document.execCommand('copy');
-  } finally {
-    area.remove();
-  }
+/**
+ * `true` quando dois conjuntos de parâmetros descrevem a mesma consulta.
+ * Serve para avisar quando o formulário já não corresponde ao relatório apresentado.
+ */
+export function isSameConsultation(a, b) {
+  if (!a || !b) return false;
+  const norm = (value) => (typeof value === 'string' ? value.trim() : value ?? '');
+  return CONSULTATION_FIELDS.every((field) => norm(a[field]) === norm(b[field]));
 }
 
-export function printReport() {
-  window.print();
+/** `true` quando a data consultada é anterior à data de referência (YYYY-MM-DD). */
+export function isPastIsoDate(isoDate, today) {
+  return isValidIsoDate(isoDate) && isValidIsoDate(today) && isoDate < today;
 }
 
-export async function shareReport({ title, text }) {
-  if (typeof navigator.share !== 'function') return false;
-  try {
-    await navigator.share({ title, text });
-    return true;
-  } catch (error) {
-    if (error?.name === 'AbortError') return false;
-    throw error;
+/**
+ * O que o resumo (secção 01) apresenta como resultado principal.
+ * - A recomendação é a fonte principal; enquanto carrega, o resumo espera por ela (não salta
+ *   para a avaliação técnica e depois muda).
+ * - Só se a recomendação falhar é que o resumo usa a avaliação técnica, sempre identificada.
+ * @returns {'advisory' | 'evaluate' | 'loading' | 'unavailable'}
+ */
+export function selectSummarySource(advisory, evaluate) {
+  if (advisory.status === 'success' && advisory.result) return RESULT_SOURCES.advisory;
+  if (advisory.status === 'loading' || advisory.status === 'idle') return 'loading';
+  if (evaluate.status === 'success' && evaluate.result) return RESULT_SOURCES.evaluate;
+  if (evaluate.status === 'loading') return 'loading';
+  return 'unavailable';
+}
+
+/**
+ * O que se sabe sobre a natureza dos indicadores, segundo `is_fallback_weather` (só o /evaluate
+ * o devolve). Nunca se assume substituição sem confirmação, nem dados reais sem confirmação.
+ * - confirmed:   /evaluate indica dados de substituição
+ * - denied:      /evaluate indica que não usou dados de substituição
+ * - unconfirmed: /evaluate falhou ou não indicou o campo — natureza por confirmar
+ * - pending:     /evaluate ainda não respondeu
+ * @returns {'confirmed' | 'denied' | 'unconfirmed' | 'pending'}
+ */
+export function getFallbackStatus(evaluate) {
+  if (evaluate.status === 'success') {
+    const flag = evaluate.result?.isFallbackWeather;
+    if (flag === true) return 'confirmed';
+    if (flag === false) return 'denied';
+    return 'unconfirmed';
   }
+  if (evaluate.status === 'error') return 'unconfirmed';
+  return 'pending';
+}
+
+/**
+ * Converte os `issues` dos mappers em avisos legíveis, sem repetir o mesmo campo.
+ * @param {{ field: string, problem: 'missing' | 'invalid' }[]} issues
+ * @returns {{ field: string, label: string, problem: string }[]}
+ */
+export function describeIssues(issues) {
+  const seen = new Set();
+  const described = [];
+  for (const { field, problem } of issues ?? []) {
+    const key = `${field}:${problem}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    described.push({
+      field,
+      label: FIELD_LABELS[field] ?? field,
+      problem: ISSUE_PROBLEM_LABELS[problem] ?? problem,
+    });
+  }
+  return described;
 }
